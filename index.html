@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Adrian Bricio Contreras</title>
+<meta name="description" content="Photography portfolio of Adrian Bricio Contreras: travel through Thailand and Vietnam, street scenes and architecture.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2329262f'/%3E%3Cpath d='M8 13V8h5M19 8h5v5M24 19v5h-5M13 24H8v-5' fill='none' stroke='%23f3f2ed' stroke-width='2'/%3E%3Crect x='12.5' y='13.5' width='7' height='5' fill='none' stroke='%23f3f2ed' stroke-width='1.6'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#29262f">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Adrian Bricio Contreras, photography">
+<meta property="og:description" content="Travel, street and architecture photography: a scroll-driven flight through Thailand, Vietnam and a construction commission.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..600;1,6..96,400..600&family=Hanken+Grotesk:wght@400;500;600&display=swap">
+
+<style>
+  /* Layout: un vuelo de cámara a pantalla completa, controlado por el scroll, que atraviesa cuatro series de fotos
+     colgadas en el espacio como copias en papel. Cada serie termina en una foto que la cámara atraviesa para pasar a la
+     siguiente. Encima, la interfaz es el visor de una cámara. Después del vuelo: sobre mí y contacto. */
+  :root {
+    --bg: #fbfbfa;          /* pared de galería (secciones normales) */
+    --fg: #161615;
+    --muted: #6d6d68;
+    --line: #e2e2de;
+    --surface: #efefec;
+    --paper: #f4f2eb;       /* papel de las copias: igual en ambos temas */
+    --paper-ink: #46453f;
+    --hud: #f3f2ed;         /* tinta del visor; la cambia el JS según la escena */
+    --scene-bg: #29262f;
+    --scene-haze: #4f4655;
+
+    --font-display: "Bodoni Moda", "Bodoni 72", Didot, Georgia, serif;
+    --font-ui: "Hanken Grotesk", "Helvetica Neue", Arial, sans-serif;
+
+    --gutter: clamp(16px, 3.6vw, 56px);
+    --pad-l: max(var(--gutter), env(safe-area-inset-left, 0px));
+    --pad-r: max(var(--gutter), env(safe-area-inset-right, 0px));
+    --header-h: 64px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121211; --fg: #ecece7; --muted: #9b9b94; --line: #2b2b29; --surface: #1d1d1b;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121211; --fg: #ecece7; --muted: #9b9b94; --line: #2b2b29; --surface: #1d1d1b;
+    color-scheme: dark;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  :root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  ::selection { background: var(--fg); color: var(--bg); }
+  [hidden] { display: none !important; }
+  html { scrollbar-gutter: stable; }
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-ui);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  img { max-width: 100%; }
+  a { color: inherit; text-decoration: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+  .wrap { padding-left: var(--pad-l); padding-right: var(--pad-r); }
+
+  .link-line {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-size: 0% 1px; background-repeat: no-repeat; background-position: 0 100%;
+    transition: background-size .35s ease;
+  }
+  .link-line:hover { background-size: 100% 1px; }
+
+  /* ---------- Cabecera ---------- */
+  .site-header {
+    position: fixed; inset: 0 0 auto 0; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 24px;
+    height: calc(var(--header-h) + env(safe-area-inset-top, 0px));
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-left: var(--pad-l); padding-right: var(--pad-r);
+    color: var(--fg); background: var(--bg); border-bottom: 1px solid var(--line);
+    transition: background-color .4s ease, color .35s ease, border-color .4s ease;
+  }
+  .site-header.is-over-flight { background: transparent; border-color: transparent; color: var(--hud); }
+  .brand { font-weight: 600; letter-spacing: .01em; }
+  .brand small { font-weight: 400; opacity: .72; margin-left: .5em; font-size: 1em; }
+  .nav { display: flex; gap: 28px; }
+  .menu-btn { display: none; }
+
+  .menu {
+    position: fixed; inset: 0; z-index: 30;
+    display: flex; flex-direction: column;
+    padding: calc(env(safe-area-inset-top, 0px) + 18px) var(--pad-r) calc(env(safe-area-inset-bottom, 0px) + 32px) var(--pad-l);
+    background: var(--bg); color: var(--fg);
+  }
+  .menu__top { display: flex; justify-content: space-between; align-items: center; height: 28px; }
+  .menu__links { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: auto; }
+  .menu__links a, .menu__links button { font-family: var(--font-display); font-size: clamp(40px, 13vw, 64px); line-height: 1.1; }
+  .menu__foot { margin: 40px 0 0; color: var(--muted); }
+
+  /* ---------- Vuelo ---------- */
+  .flight { position: relative; height: 1600vh; background: var(--scene-bg); }
+  .stage {
+    position: sticky; top: 0;
+    height: 100vh; height: 100svh;
+    overflow: hidden;
+    color: var(--hud);
+    background-color: var(--scene-bg);
+    background-image: radial-gradient(110% 85% at 50% 46%, var(--scene-haze) 0%, var(--scene-bg) 64%);
+    perspective: 1080px;
+    transition: color .35s ease;
+  }
+  .dust { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+  .world {
+    position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: 1;
+    transform-style: preserve-3d; will-change: transform;
+  }
+  .w-item { position: absolute; left: 0; top: 0; visibility: hidden; opacity: 0; }
+
+  /* Copia en papel con margen y anotación, como una copia de autor */
+  .print {
+    padding: 4.5% 4.5% 0;
+    background: var(--paper); color: var(--paper-ink);
+    box-shadow: 0 2.2em 4.5em -1em rgba(0, 0, 0, .45);
+    cursor: zoom-in;
+  }
+  .print img { display: block; width: 100%; height: auto; aspect-ratio: var(--w) / var(--h); transition: opacity .9s ease; }
+  .print img:not(.is-loaded) { opacity: 0; }   /* the photo "develops" on the paper once it has loaded */
+  .print__label { display: flex; justify-content: space-between; gap: 1em; padding: .85em 0 1em; font-family: var(--font-ui); line-height: 1.3; white-space: nowrap; }
+  .print__label span:last-child { opacity: .7; }
+
+  .w-title {
+    font-family: var(--font-display); font-weight: 400;
+    line-height: .9; letter-spacing: -.02em; white-space: nowrap; text-align: center;
+    color: var(--hud);
+  }
+  .w-title small { display: block; margin-top: .55em; font-family: var(--font-ui); font-size: .08em; letter-spacing: .02em; line-height: 1.3; opacity: .82; }
+
+  /* Portada sobre el vuelo */
+  .intro {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 24px;
+    padding-left: var(--pad-l); padding-right: var(--pad-r);
+    padding-bottom: calc(clamp(24px, 6vh, 64px) + env(safe-area-inset-bottom, 0px));
+    pointer-events: none;
+  }
+  .intro__name {
+    margin: 0;
+    font-family: var(--font-display); font-weight: 400;
+    font-size: clamp(54px, 10.4vw, 176px); line-height: .9; letter-spacing: -.025em;
+    text-wrap: balance;
+  }
+  .intro__role { margin: 16px 0 0; font-size: 16px; opacity: .86; }
+  .intro__count { margin: 4px 0 0; font-size: 14px; opacity: .66; font-variant-numeric: tabular-nums; }
+  .intro__cue { margin: 0; display: flex; align-items: center; gap: 12px; font-size: 14px; opacity: .85; white-space: nowrap; }
+  .intro__cue::after { content: ""; width: 1px; height: 46px; background: currentColor; transform-origin: top; }
+  @media (prefers-reduced-motion: no-preference) {
+    .intro__cue::after { animation: cue 2.2s ease-in-out infinite; }
+  }
+  @keyframes cue { 0% { transform: scaleY(0); } 50% { transform: scaleY(1); transform-origin: top; } 51% { transform-origin: bottom; } 100% { transform: scaleY(0); transform-origin: bottom; } }
+
+  /* Visor de cámara */
+  .vf {
+    position: absolute; z-index: 2; pointer-events: none; opacity: 0;
+    top: calc(var(--header-h) + env(safe-area-inset-top, 0px) + 10px);
+    bottom: calc(126px + env(safe-area-inset-bottom, 0px));
+    left: var(--pad-l); right: var(--pad-r);
+  }
+  .vf i { position: absolute; width: 20px; height: 20px; border: 0 solid currentColor; opacity: .55; }
+  .vf i:nth-child(1) { top: 0; left: 0; border-top-width: 1px; border-left-width: 1px; }
+  .vf i:nth-child(2) { top: 0; right: 0; border-top-width: 1px; border-right-width: 1px; }
+  .vf i:nth-child(3) { bottom: 0; left: 0; border-bottom-width: 1px; border-left-width: 1px; }
+  .vf i:nth-child(4) { bottom: 0; right: 0; border-bottom-width: 1px; border-right-width: 1px; }
+  .af {
+    position: absolute; left: 50%; top: 50%; width: 30px; height: 20px; margin: -10px 0 0 -15px;
+    border: 1px solid currentColor; opacity: .5;
+    transition: transform .22s ease, opacity .22s ease, border-width .22s ease;
+  }
+  .af.is-locked { opacity: 1; border-width: 2px; transform: scale(.8); }
+
+  .hud {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; opacity: 0;
+    display: flex; justify-content: space-between; align-items: flex-end; gap: 16px 40px;
+    padding-left: var(--pad-l); padding-right: var(--pad-r);
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    pointer-events: none;
+  }
+  .hud button { pointer-events: auto; }
+  .chapters { display: grid; gap: 12px; min-width: 0; }
+  .chapters ul { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0; padding: 0; list-style: none; }
+  .chapter { font-size: 14px; opacity: .58; transition: opacity .25s ease; }
+  .chapter sup { font-size: 10px; margin-left: 2px; font-variant-numeric: tabular-nums; }
+  .chapter:hover, .chapter[aria-current="true"] { opacity: 1; }
+  .chapter[aria-current="true"] { background-size: 100% 1px; }
+  .progress { position: relative; height: 1px; max-width: 360px; overflow: hidden; }
+  .progress::before { content: ""; position: absolute; inset: 0; background: currentColor; opacity: .25; }
+  .progress span { position: absolute; inset: 0; background: currentColor; transform-origin: left; transform: scaleX(0); }
+
+  .readout { display: grid; justify-items: end; gap: 3px; text-align: right; min-width: 0; font-variant-numeric: tabular-nums; transition: opacity .3s ease; }
+  .readout.is-empty { opacity: 0; }
+  .readout__n { font-size: 13px; opacity: .72; }
+  .readout__title { font-family: var(--font-display); font-style: italic; font-size: clamp(21px, 2vw, 28px); line-height: 1.12; }
+  .readout__place { font-size: 14px; opacity: .82; }
+  .readout__exif { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 16px; margin: 6px 0 0; padding: 0; list-style: none; font-size: 13px; opacity: .82; }
+
+  /* ---------- Índice (también es la galería si se reduce el movimiento) ---------- */
+  .sheet { display: grid; gap: clamp(48px, 7vw, 88px); padding-block: 36px 72px; }
+  .sheet__group h2 {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin: 0 0 22px;
+    font-family: var(--font-display); font-weight: 400; font-size: clamp(32px, 4vw, 52px); line-height: 1;
+  }
+  .sheet__group h2 small { font-family: var(--font-ui); font-size: 14px; color: var(--muted); }
+  .sheet__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(44%, 220px), 1fr)); gap: 28px 20px; margin: 0; padding: 0; list-style: none; }
+  .thumb { display: grid; gap: 10px; width: 100%; text-align: left; }
+  .thumb__frame { display: block; aspect-ratio: 1; max-width: 100%; padding: 9%; background: var(--surface); transition: background-color .25s ease; }
+  .thumb__frame img { display: block; width: 100%; height: 100%; object-fit: contain; transition: opacity .5s ease; }
+  .thumb__frame img:not(.is-loaded) { opacity: 0; }
+  .thumb:hover .thumb__frame { background: var(--line); }
+  .thumb__cap { display: flex; gap: 10px; font-size: 14px; }
+  .thumb__cap span:first-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  .sheet-dialog {
+    width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+    background: var(--bg); color: var(--fg); overflow-y: auto; overscroll-behavior: contain;
+  }
+  .sheet-dialog::backdrop { background: var(--bg); }
+  .sheet-dialog__top {
+    position: sticky; top: 0; z-index: 1;
+    display: flex; justify-content: space-between; align-items: center;
+    height: calc(60px + env(safe-area-inset-top, 0px)); padding-top: env(safe-area-inset-top, 0px);
+    background: var(--bg); border-bottom: 1px solid var(--line);
+  }
+  .sheet-dialog__top h2 { margin: 0; font-size: 15px; font-weight: 600; }
+
+  .index-inline { padding-top: calc(var(--header-h) + env(safe-area-inset-top, 0px) + clamp(48px, 9vw, 120px)); }
+  .index-inline h1 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: clamp(52px, 9vw, 150px); line-height: .92; letter-spacing: -.02em; }
+  .index-inline__role { margin: 14px 0 0; color: var(--muted); font-size: 16px; }
+
+  /* ---------- Sobre mí y contacto ---------- */
+  .about {
+    display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); grid-template-areas: "head text" "facts text";
+    grid-template-rows: auto 1fr; gap: 36px clamp(32px, 6vw, 96px); align-items: start;
+    padding-block: calc(var(--header-h) + clamp(56px, 8vw, 110px)) clamp(80px, 11vw, 150px);
+  }
+  .about h2 { grid-area: head; }
+  .about__text { grid-area: text; }
+  .about h2 { margin: 0; }
+  .contact h2 { margin: 0 0 28px; }
+  .about h2, .contact h2 {
+    font-family: var(--font-display); font-weight: 400;
+    font-size: clamp(34px, 4.4vw, 60px); line-height: 1.02; letter-spacing: -.015em;
+  }
+  .about__text p { margin: 0 0 1em; font-size: 17px; line-height: 1.6; max-width: 34em; }
+  .facts { grid-area: facts; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 40px; max-width: 32rem; padding-top: 24px; border-top: 1px solid var(--line); }
+  .facts h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .facts ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+
+  .contact { padding-block: clamp(80px, 11vw, 150px) clamp(56px, 7vw, 96px); border-top: 1px solid var(--line); }
+  .contact__mail-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 24px; }
+  .contact__mail {
+    font-family: var(--font-display); font-style: italic;
+    font-size: clamp(24px, 6vw, 88px); line-height: 1.05; letter-spacing: -.02em;
+    overflow-wrap: anywhere; min-width: 0;
+  }
+  .copy-btn { padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; white-space: nowrap; }
+  .copy-btn:hover { border-color: var(--fg); }
+  .contact__list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 24px 40px; margin: 56px 0 0; }
+  .contact__list dt { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  .contact__list dd { margin: 0; }
+
+  .site-footer {
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
+    padding-block: 22px calc(28px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line); color: var(--muted); font-size: 13px;
+  }
+
+  /* ---------- Visor de fotos ---------- */
+  .lightbox {
+    width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+    background: var(--bg); color: var(--fg);
+  }
+  .lightbox::backdrop { background: var(--bg); }
+  .lightbox[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .lb__top {
+    display: flex; justify-content: space-between; align-items: center;
+    height: calc(60px + env(safe-area-inset-top, 0px)); padding-top: env(safe-area-inset-top, 0px);
+    font-variant-numeric: tabular-nums;
+  }
+  .lb__stage { position: relative; min-height: 0; }
+  .lb__stage img {
+    position: absolute; inset: 8px var(--pad-r) 8px var(--pad-l); margin: auto;
+    width: auto; height: auto;
+    max-width: calc(100% - var(--pad-l) - var(--pad-r)); max-height: calc(100% - 16px);
+    display: block; transition: opacity .25s ease; user-select: none; -webkit-user-drag: none;
+  }
+  .lb__stage img.is-swapping { opacity: 0; }
+  .lb__nav { position: absolute; top: 0; bottom: 0; width: 50%; }
+  .lb__nav--prev { left: 0; cursor: w-resize; }
+  .lb__nav--next { right: 0; cursor: e-resize; }
+  .lb__cap {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 32px; align-items: end;
+    padding-block: 16px calc(22px + env(safe-area-inset-bottom, 0px));
+  }
+  .lb__title { margin: 0; font-family: var(--font-display); font-style: italic; font-size: clamp(22px, 2.4vw, 30px); line-height: 1.15; }
+  .lb__place { margin: 4px 0 0; color: var(--muted); }
+  .lb__side { display: grid; gap: 12px; justify-items: end; }
+  .exif { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; justify-content: flex-end; }
+  .lb__arrows { display: none; gap: 10px; }
+  .icon-btn { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid currentColor; }
+  .icon-btn svg { width: 16px; height: 16px; }
+
+  /* ---------- Móvil ---------- */
+  @media (max-width: 760px) {
+    :root { --header-h: 56px; }
+    .nav { display: none; }
+    .menu-btn { display: inline-block; }
+    .brand small { display: none; }
+    .intro { grid-template-columns: 1fr; }
+    .hud { flex-direction: column-reverse; align-items: stretch; gap: 14px; }
+    .readout { justify-items: start; text-align: left; }
+    .readout__exif { justify-content: flex-start; }
+    .vf { bottom: calc(232px + env(safe-area-inset-bottom, 0px)); }
+    .about { grid-template-columns: 1fr; grid-template-areas: "head" "text" "facts"; grid-template-rows: auto; }
+    .lb__nav { display: none; }
+    .lb__cap { grid-template-columns: 1fr; }
+    .lb__side { justify-items: start; }
+    .exif { justify-content: flex-start; }
+    .lb__arrows { display: flex; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="site-header is-over-flight" id="header">
+  <a class="brand" href="#inicio">Adrian Bricio Contreras <small>Photography</small></a>
+  <nav class="nav" aria-label="Main">
+    <button class="link-line" type="button" data-open-index>Index</button>
+    <a class="link-line" href="#about">About</a>
+    <a class="link-line" href="#contact">Contact</a>
+  </nav>
+  <button class="menu-btn link-line" id="menu-open" type="button" aria-expanded="false" aria-controls="menu">Menu</button>
+</header>
+
+<div class="menu" id="menu" hidden>
+  <div class="menu__top">
+    <span class="brand">Adrian Bricio Contreras</span>
+    <button class="link-line" id="menu-close" type="button">Close</button>
+  </div>
+  <nav class="menu__links" aria-label="Menu">
+    <button type="button" data-open-index>Index</button>
+    <a href="#about">About</a>
+    <a href="#contact">Contact</a>
+  </nav>
+  <p class="menu__foot">adrian.bricio.vfx@gmail.com</p>
+</div>
+
+<main id="inicio">
+
+  <!-- FLIGHT: the height of this section is the length of the journey -->
+  <section class="flight" id="flight" aria-label="A flight through the work">
+    <div class="stage" id="stage">
+      <canvas class="dust" id="dust" aria-hidden="true"></canvas>
+      <div class="world" id="world" aria-hidden="true"></div>
+
+      <div class="vf" id="vf" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="af" id="af" aria-hidden="true"></div>
+
+      <div class="intro" id="intro">
+        <div>
+          <h1 class="intro__name">Adrian Bricio Contreras</h1>
+          <p class="intro__role">Travel, street and architecture photography</p>
+          <p class="intro__count" id="intro-count"></p>
+        </div>
+        <p class="intro__cue">Scroll to enter</p>
+      </div>
+
+      <div class="hud" id="hud">
+        <nav class="chapters" aria-label="Series">
+          <ul id="chapters"></ul>
+          <div class="progress" aria-hidden="true"><span id="progress"></span></div>
+        </nav>
+        <div class="readout is-empty" id="readout">
+          <span class="readout__n" id="ro-n"></span>
+          <span class="readout__title" id="ro-title"></span>
+          <span class="readout__place" id="ro-place"></span>
+          <ul class="readout__exif" id="ro-exif" aria-label="Shot details"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Static gallery: replaces the flight when the system asks for reduced motion -->
+  <section class="index-inline wrap" id="index" hidden>
+    <h1>Adrian Bricio Contreras</h1>
+    <p class="index-inline__role">Travel, street and architecture photography</p>
+    <div class="sheet" id="sheet-inline"></div>
+  </section>
+
+  <section class="about wrap" id="about">
+    <h2>About</h2>
+    <div class="about__text">
+      <p>I'm Adrian Bricio Contreras, a photographer drawn to streets, travel and architecture: night markets, temple details and the light inside newly finished buildings.</p>
+      <p>The photographs here come from a trip through Thailand and Vietnam in 2025 and a construction photography commission in 2026. I'm also an FX artist working in Houdini on effects and simulations, which I share on <a class="link-line" href="https://www.instagram.com/adribri.vfx/" target="_blank" rel="noopener">@adribri.vfx</a>.</p>
+    </div>
+    <div class="facts">
+      <div>
+        <h3>What I shoot</h3>
+        <ul>
+          <li>Travel and street</li>
+          <li>Temples and architecture</li>
+          <li>Interiors and new builds</li>
+          <li>Sport and night scenes</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Gear</h3>
+        <ul>
+          <li>Sony α6500</li>
+          <li>Sigma 18–50mm f/2.8 DC DN Contemporary</li>
+          <li>DJI Osmo Pocket 3</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="contact wrap" id="contact">
+    <h2>Commissions and collaborations</h2>
+    <div class="contact__mail-row">
+      <a class="contact__mail link-line" id="mail" href="mailto:adrian.bricio.vfx@gmail.com">adrian.bricio.vfx@gmail.com</a>
+      <button class="copy-btn" id="copy-mail" type="button">Copy email</button>
+    </div>
+    <dl class="contact__list">
+      <div><dt>Phone</dt><dd><a class="link-line" href="tel:+34608624118">+34 608 624 118</a></dd></div>
+      <div><dt>Instagram</dt><dd><a class="link-line" href="https://www.instagram.com/adribri.vfx/" target="_blank" rel="noopener">@adribri.vfx</a></dd></div>
+    </dl>
+  </section>
+
+  <footer class="site-footer wrap">
+    <span>© 2026 Adrian Bricio Contreras. All photographs by the author.</span>
+    <a class="link-line" href="#inicio">Back to top</a>
+  </footer>
+</main>
+
+<dialog class="sheet-dialog" id="index-dialog" aria-label="Index">
+  <div class="sheet-dialog__top wrap">
+    <h2>Index</h2>
+    <button class="link-line" type="button" id="index-close">Close</button>
+  </div>
+  <div class="sheet wrap" id="sheet-dialog"></div>
+</dialog>
+
+<dialog class="lightbox" id="lightbox" aria-label="Photo viewer">
+  <div class="lb__top wrap">
+    <span id="lb-count"></span>
+    <button class="link-line" id="lb-close" type="button">Close</button>
+  </div>
+  <div class="lb__stage" id="lb-stage">
+    <img id="lb-img" alt="">
+    <button class="lb__nav lb__nav--prev" id="lb-prev" type="button" aria-label="Previous photo"></button>
+    <button class="lb__nav lb__nav--next" id="lb-next" type="button" aria-label="Next photo"></button>
+  </div>
+  <div class="lb__cap wrap">
+    <div>
+      <p class="lb__title" id="lb-title"></p>
+      <p class="lb__place" id="lb-place"></p>
+    </div>
+    <div class="lb__side">
+      <ul class="exif" id="lb-exif" aria-label="Shot details"></ul>
+      <div class="lb__arrows">
+        <button class="icon-btn" id="lb-prev-m" type="button" aria-label="Previous photo"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M10 3 5 8l5 5"/></svg></button>
+        <button class="icon-btn" id="lb-next-m" type="button" aria-label="Next photo"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="m6 3 5 5-5 5"/></svg></button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(function () {
+  /* =====================================================================
+     1. TUS FOTOS
+     Cada serie es una escena del vuelo. La última foto de cada serie es la
+     que la cámara atraviesa para pasar a la siguiente (y la última de todas
+     lleva a "About"). src es la foto grande, thumb la miniatura del
+     índice, w y h su tamaño en píxeles. bg y haze son los colores del
+     espacio de cada escena.
+     ===================================================================== */
+  const SERIES = [
+    { name: "Bangkok", bg: "#2b2226", haze: "#74555a", photos: [
+      {"src": "fotos/bangkok-01.jpg", "thumb": "fotos/mini/bangkok-01.jpg", "title": "On the way into town", "place": "Bangkok", "year": 2025, "exif": ["Sony α6500", "18 mm", "f/22", "1/100 s", "ISO 1000"], "w": 1066, "h": 1600, "alt": "Inside a taxi, the driver at the wheel and the city ahead"},
+      {"src": "fotos/bangkok-02.jpg", "thumb": "fotos/mini/bangkok-02.jpg", "title": "Scooters in a row", "place": "Bangkok", "year": 2025, "exif": ["Sony α6500", "18 mm", "f/2.8", "1/640 s", "ISO 125"], "w": 1066, "h": 1600, "alt": "A long row of parked scooters on a street lined with tall buildings"},
+      {"src": "fotos/bangkok-03.jpg", "thumb": "fotos/mini/bangkok-03.jpg", "title": "Open kitchen", "place": "Bangkok", "year": 2025, "exif": ["Sony α6500", "50 mm", "f/2.8", "1/60 s", "ISO 125"], "w": 1066, "h": 1600, "alt": "Cooks working behind a restaurant counter under hanging lamps"},
+      {"src": "fotos/bangkok-04.jpg", "thumb": "fotos/mini/bangkok-04.jpg", "title": "Street at dusk", "place": "Bangkok", "year": 2025, "exif": ["Sony α6500", "18 mm", "f/4", "1/640 s", "ISO 125"], "w": 2048, "h": 1365, "alt": "Pedestrian street with stalls and towers under a pink sky"}
+    ]},
+    { name: "Chiang Mai", bg: "#2a1416", haze: "#6b2f22", photos: [
+      {"src": "fotos/chiang-mai-01.jpg", "thumb": "fotos/mini/chiang-mai-01.jpg", "title": "Golden façade", "place": "Chiang Mai", "year": 2025, "exif": ["Sony α6500", "18 mm", "f/14", "1/25 s", "ISO 100"], "w": 1063, "h": 1591, "alt": "Golden temple façade with two white nagas flanking the steps"},
+      {"src": "fotos/chiang-mai-02.jpg", "thumb": "fotos/mini/chiang-mai-02.jpg", "title": "Red doorway", "place": "Chiang Mai", "year": 2025, "exif": ["Sony α6500", "22.4 mm", "f/18", "1/25 s", "ISO 500"], "w": 1033, "h": 1545, "alt": "Carved red doorway framing a golden Buddha"},
+      {"src": "fotos/chiang-mai-03.jpg", "thumb": "fotos/mini/chiang-mai-03.jpg", "title": "Temple nap", "place": "Chiang Mai", "year": 2025, "exif": ["Sony α6500", "50 mm", "f/20", "1/25 s", "ISO 160"], "w": 1080, "h": 1362, "alt": "A cat asleep on a cushion on shiny temple tiles"},
+      {"src": "fotos/chiang-mai-04.jpg", "thumb": "fotos/mini/chiang-mai-04.jpg", "title": "Fried snack stall", "place": "Chiang Mai", "year": 2025, "exif": ["Sony α6500", "18 mm", "f/5", "1/5 s", "ISO 125"], "w": 1066, "h": 1600, "alt": "Night food stall with trays of fried snacks under bright lamps"},
+      {"src": "fotos/chiang-mai-05.jpg", "thumb": "fotos/mini/chiang-mai-05.jpg", "title": "Sepak takraw", "place": "Chiang Mai", "year": 2025, "exif": ["Sony α6500", "50 mm", "f/2.8", "1/80 s", "ISO 1000"], "w": 1187, "h": 1600, "alt": "Sepak takraw player kicking the ball overhead"},
+      {"src": "fotos/chiang-mai-06.jpg", "thumb": "fotos/mini/chiang-mai-06.jpg", "title": "Night market", "place": "Chiang Mai", "year": 2025, "exif": ["Sony α6500", "18 mm", "f/4", "1/25 s", "ISO 125"], "w": 2048, "h": 1365, "alt": "Crowded night market street with blue and red canopies"}
+    ]},
+    { name: "Chiang Rai", bg: "#0c1730", haze: "#2b4d8f", photos: [
+      {"src": "fotos/chiang-rai-01.jpg", "thumb": "fotos/mini/chiang-rai-01.jpg", "title": "Blue Temple", "place": "Chiang Rai", "year": 2025, "exif": ["Sony α6500", "18 mm", "f/16", "1/60 s", "ISO 400"], "w": 1069, "h": 1600, "alt": "Entrance to the Blue Temple between two blue pillars"},
+      {"src": "fotos/chiang-rai-02.jpg", "thumb": "fotos/mini/chiang-rai-02.jpg", "title": "Guardian", "place": "Chiang Rai", "year": 2025, "exif": ["Sony α6500", "50 mm", "f/16", "1/60 s", "ISO 400"], "w": 1069, "h": 1600, "alt": "Blue guardian statue holding a lotus flower"},
+      {"src": "fotos/chiang-rai-03.jpg", "thumb": "fotos/mini/chiang-rai-03.jpg", "title": "White Buddha", "place": "Chiang Rai", "year": 2025, "exif": ["Sony α6500", "50 mm", "f/16", "1/60 s", "ISO 6400"], "w": 1069, "h": 1600, "alt": "White Buddha seated in a blue hall"},
+      {"src": "fotos/chiang-rai-04.jpg", "thumb": "fotos/mini/chiang-rai-04.jpg", "title": "White relief", "place": "Chiang Rai", "year": 2025, "exif": ["Sony α6500", "47 mm", "f/14", "1/80 s", "ISO 100"], "w": 1069, "h": 1600, "alt": "White relief of a figure with hands pressed together"},
+      {"src": "fotos/chiang-rai-05.jpg", "thumb": "fotos/mini/chiang-rai-05.jpg", "title": "Hands", "place": "Chiang Rai", "year": 2025, "exif": ["iPhone 13", "46 mm equiv.", "f/1.6", "1/2500 s", "ISO 50"], "w": 1200, "h": 1600, "alt": "Sculpture of hundreds of hands reaching up, in black and white"},
+      {"src": "fotos/chiang-rai-06.jpg", "thumb": "fotos/mini/chiang-rai-06.jpg", "title": "White Temple", "place": "Chiang Rai", "year": 2025, "exif": ["iPhone 15", "26 mm equiv.", "f/1.6", "1/7200 s", "ISO 50"], "w": 1800, "h": 2400, "alt": "The White Temple under a blue sky with clouds"}
+    ]},
+    { name: "Hanoi", bg: "#2a2114", haze: "#6f5630", photos: [
+      {"src": "fotos/hanoi-01.jpg", "thumb": "fotos/mini/hanoi-01.jpg", "title": "Scooter delivery", "place": "Hanoi", "year": 2025, "exif": ["Sony α6500", "18 mm", "f/16", "1/60 s", "ISO 500"], "w": 1066, "h": 1600, "alt": "Delivery rider on a scooter passing a street market"},
+      {"src": "fotos/hanoi-02.jpg", "thumb": "fotos/mini/hanoi-02.jpg", "title": "Lanterns", "place": "Hanoi", "year": 2025, "exif": ["Sony α6500", "41.5 mm", "f/8", "1/60 s", "ISO 320"], "w": 1066, "h": 1600, "alt": "Balconies hung with lanterns and colourful flags"},
+      {"src": "fotos/hanoi-03.jpg", "thumb": "fotos/mini/hanoi-03.jpg", "title": "Train Street", "place": "Hanoi", "year": 2025, "exif": ["Sony α6500", "31.1 mm", "f/8", "1/60 s", "ISO 100"], "w": 1066, "h": 1600, "alt": "Woman standing on the tracks of a narrow street hung with flags"},
+      {"src": "fotos/hanoi-04.jpg", "thumb": "fotos/mini/hanoi-04.jpg", "title": "Tran Quoc Pagoda", "place": "Hanoi", "year": 2025, "exif": ["Sony α6500", "36.1 mm", "f/8", "1/60 s", "ISO 100"], "w": 1066, "h": 1600, "alt": "Tran Quoc Pagoda tower against a white sky"},
+      {"src": "fotos/hanoi-05.jpg", "thumb": "fotos/mini/hanoi-05.jpg", "title": "Dragon Gate", "place": "Hanoi", "year": 2025, "exif": ["Sony α6500", "41.1 mm", "f/2.8", "1/50 s", "ISO 800"], "w": 1066, "h": 1600, "alt": "Gate with a painted dragon, lit red at night"},
+      {"src": "fotos/hanoi-06.jpg", "thumb": "fotos/mini/hanoi-06.jpg", "title": "Temple of Literature", "place": "Hanoi", "year": 2025, "exif": ["Sony α6500", "29.2 mm", "f/8", "1/80 s", "ISO 5000"], "w": 2048, "h": 1365, "alt": "Red and gold sign with Chinese characters under a lantern"}
+    ]},
+    { name: "Da Nang", bg: "#121a22", haze: "#3c5266", photos: [
+      {"src": "fotos/da-nang-01.jpg", "thumb": "fotos/mini/da-nang-01.jpg", "title": "Lantern boats", "place": "Hoi An", "year": 2025, "exif": ["Sony α6500", "50 mm", "f/2.8", "1/15 s", "ISO 1600"], "w": 1066, "h": 1600, "alt": "Woman sitting by the river beside brightly lit boats"},
+      {"src": "fotos/da-nang-02.jpg", "thumb": "fotos/mini/da-nang-02.jpg", "title": "Cable car in the fog", "place": "Ba Na Hills", "year": 2025, "exif": ["Sony α6500", "40 mm", "f/4", "1/200 s", "ISO 100"], "w": 1066, "h": 1600, "alt": "Two cable cars disappearing into the fog"},
+      {"src": "fotos/da-nang-03.jpg", "thumb": "fotos/mini/da-nang-03.jpg", "title": "Tower in the fog", "place": "Ba Na Hills", "year": 2025, "exif": ["Sony α6500", "25.2 mm", "f/7.1", "1/800 s", "ISO 100"], "w": 1066, "h": 1600, "alt": "Multi-storey white pagoda wrapped in fog"},
+      {"src": "fotos/da-nang-04.jpg", "thumb": "fotos/mini/da-nang-04.jpg", "title": "Golden Bridge", "place": "Ba Na Hills", "year": 2025, "exif": ["Sony α6500", "25.6 mm", "f/4.5", "1/320 s", "ISO 100"], "w": 1066, "h": 1600, "alt": "Two giant stone hands holding up a bridge in the fog"},
+      {"src": "fotos/da-nang-05.jpg", "thumb": "fotos/mini/da-nang-05.jpg", "title": "Dragon Bridge", "place": "Da Nang", "year": 2025, "exif": ["Sony α6500", "40.5 mm", "f/8", "1/80 s", "ISO 12800"], "w": 1066, "h": 1600, "alt": "Dragon Bridge head lit purple at night"},
+      {"src": "fotos/da-nang-06.jpg", "thumb": "fotos/mini/da-nang-06.jpg", "title": "Breathing fire", "place": "Da Nang", "year": 2025, "exif": ["Sony α6500", "45.1 mm", "f/2.8", "1/50 s", "ISO 1600"], "w": 1365, "h": 2048, "alt": "Dragon Bridge breathing a burst of fire"}
+    ]},
+    { name: "Architecture", bg: "#d6d3cc", haze: "#f2f0ec", photos: [
+      {"src": "fotos/obra-nueva-01.jpg", "thumb": "fotos/mini/obra-nueva-01.jpg", "title": "Open warehouse", "place": "Commission", "year": 2026, "exif": ["Sony α6500", "19.9 mm", "f/8", "1/80 s", "ISO 100"], "w": 1600, "h": 1067, "alt": "Empty industrial warehouse with skylights"},
+      {"src": "fotos/obra-nueva-02.jpg", "thumb": "fotos/mini/obra-nueva-02.jpg", "title": "Staircase", "place": "Commission", "year": 2026, "exif": ["Sony α6500", "19.9 mm", "f/8", "1/40 s", "ISO 100"], "w": 1600, "h": 1067, "alt": "Straight staircase between two white walls with handrails"},
+      {"src": "fotos/obra-nueva-03.jpg", "thumb": "fotos/mini/obra-nueva-03.jpg", "title": "Handrail", "place": "Commission", "year": 2026, "exif": ["Sony α6500", "19.9 mm", "f/8", "1/60 s", "ISO 100"], "w": 1600, "h": 1067, "alt": "Staircase with a steel railing and wooden handrail"},
+      {"src": "fotos/obra-nueva-04.jpg", "thumb": "fotos/mini/obra-nueva-04.jpg", "title": "Solar roof", "place": "Commission", "year": 2026, "exif": ["Sony α6500", "20.2 mm", "f/8", "1/1000 s", "ISO 100"], "w": 1600, "h": 1067, "alt": "Roof with solar panels and mountains in the distance"},
+      {"src": "fotos/obra-nueva-05.jpg", "thumb": "fotos/mini/obra-nueva-05.jpg", "title": "Fire exit", "place": "Commission", "year": 2026, "exif": ["Sony α6500", "19.9 mm", "f/8", "1/100 s", "ISO 100"], "w": 1600, "h": 1067, "alt": "Wall with a fire extinguisher, exit sign and doors"},
+      {"src": "fotos/obra-nueva-06.jpg", "thumb": "fotos/mini/obra-nueva-06.jpg", "title": "Office floor", "place": "Commission", "year": 2026, "exif": ["Sony α6500", "18 mm", "f/8", "1/50 s", "ISO 100"], "w": 2400, "h": 1600, "alt": "Empty office floor with wide windows and trees outside"}
+    ]}
+  ];
+
+  /* =====================================================================
+     2. DATOS DERIVADOS E IMÁGENES
+     ===================================================================== */
+  const $ = s => document.querySelector(s);
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const ALL = SERIES.flatMap(s => s.photos);
+  ALL.forEach((p, i) => (p.n = i + 1));
+  SERIES.forEach(s => (s.photos[s.photos.length - 1].portal = true));
+  const pad2 = n => String(n).padStart(2, "0");
+  const countLabel = n => (n === 1 ? "1 photograph" : `${n} photographs`);
+  const yearsOf = s => { const y = s.photos.map(p => p.year), a = Math.min(...y), b = Math.max(...y); return a === b ? `${a}` : `${a}–${b}`; };
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+
+  // Marks a photo as loaded so it fades in, also when it comes from the cache
+  function whenLoaded(img) {
+    const done = () => img.classList.add("is-loaded");
+    img.addEventListener("load", done, { once: true });
+    img.addEventListener("error", done, { once: true });
+    if (img.complete && img.naturalWidth) done();
+  }
+  function bindImg(img, p, thumb) {
+    img.alt = p.alt; img.decoding = "async";
+    img.src = thumb ? p.thumb : p.src;
+    whenLoaded(img);
+  }
+  const allYears = ALL.map(p => p.year);
+  const span = Math.min(...allYears) === Math.max(...allYears) ? `${allYears[0]}` : `${Math.min(...allYears)}–${Math.max(...allYears)}`;
+  $("#intro-count").textContent = `${ALL.length} photographs in ${SERIES.length} series, ${span}`;
+
+  function rng(seed) {
+    return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const mixRGB = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  const css = c => `rgb(${c.map(Math.round).join(",")})`;
+  function pageBg() {
+    const v = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+    return /^#[0-9a-f]{6}$/i.test(v) ? hex(v) : [251, 251, 250];
+  }
+
+  /* =====================================================================
+     3. ÍNDICE, VISOR DE FOTOS Y MENÚ
+     ===================================================================== */
+  function buildSheet(container) {
+    SERIES.forEach(s => {
+      const g = document.createElement("section");
+      g.className = "sheet__group";
+      g.innerHTML = `<h2>${s.name}<small>${countLabel(s.photos.length)}, ${yearsOf(s)}</small></h2><ul class="sheet__grid"></ul>`;
+      const ul = g.querySelector("ul");
+      s.photos.forEach(p => {
+        const li = document.createElement("li");
+        li.innerHTML = `<button class="thumb" type="button"><span class="thumb__frame"><img loading="lazy"></span><span class="thumb__cap"><span>${pad2(p.n)}</span><span>${p.title}</span></span></button>`;
+        bindImg(li.querySelector("img"), p, true);
+        li.querySelector("button").addEventListener("click", e => openLightbox(p, e.currentTarget));
+        ul.appendChild(li);
+      });
+      container.appendChild(g);
+    });
+  }
+
+  let locks = 0;
+  const lockScroll = on => { locks = Math.max(0, locks + (on ? 1 : -1)); document.documentElement.style.overflow = locks ? "hidden" : ""; };
+
+  const lb = $("#lightbox"), lbImg = $("#lb-img");
+  let lbList = ALL, lbPos = 0, lbOpener = null;
+  function lbShow(i) {
+    lbPos = (i + lbList.length) % lbList.length;
+    const p = lbList[lbPos];
+    const apply = () => {
+      lbImg.src = p.src;
+      lbImg.alt = p.alt;
+      $("#lb-title").textContent = p.title;
+      $("#lb-place").textContent = `${p.place}, ${p.year}`;
+      $("#lb-exif").innerHTML = p.exif.map(v => `<li>${v}</li>`).join("");
+      $("#lb-count").textContent = `${lbPos + 1} / ${lbList.length}`;
+      lbImg.classList.remove("is-swapping");
+    };
+    if (reduceMotion || !lbImg.getAttribute("src")) apply();
+    else { lbImg.classList.add("is-swapping"); setTimeout(apply, 170); }
+  }
+  function openLightbox(p, opener) {
+    lbOpener = opener || null;
+    lbList = ALL.includes(p) ? ALL : [p];
+    lbImg.removeAttribute("src");
+    if (!lb.open) { lb.showModal(); lockScroll(true); }
+    lbShow(lbList.indexOf(p));
+  }
+  lb.addEventListener("close", () => { lockScroll(false); if (lbOpener) lbOpener.focus(); });
+  $("#lb-close").addEventListener("click", () => lb.close());
+  ["#lb-prev", "#lb-prev-m"].forEach(s => $(s).addEventListener("click", () => lbShow(lbPos - 1)));
+  ["#lb-next", "#lb-next-m"].forEach(s => $(s).addEventListener("click", () => lbShow(lbPos + 1)));
+  lb.addEventListener("keydown", e => { if (e.key === "ArrowRight") lbShow(lbPos + 1); if (e.key === "ArrowLeft") lbShow(lbPos - 1); });
+  let swipeX = null;
+  $("#lb-stage").addEventListener("pointerdown", e => (swipeX = e.clientX));
+  $("#lb-stage").addEventListener("pointerup", e => {
+    if (swipeX === null) return;
+    const dx = e.clientX - swipeX; swipeX = null;
+    if (Math.abs(dx) > 50) lbShow(lbPos + (dx < 0 ? 1 : -1));
+  });
+
+  const indexDialog = $("#index-dialog");
+  buildSheet($("#sheet-dialog"));
+  indexDialog.addEventListener("close", () => lockScroll(false));
+  $("#index-close").addEventListener("click", () => indexDialog.close());
+  function openIndex() {
+    setMenu(false);
+    if (reduceMotion) { $("#index").scrollIntoView(); return; }
+    indexDialog.showModal(); lockScroll(true);
+    indexDialog.scrollTop = 0;
+  }
+  document.querySelectorAll("[data-open-index]").forEach(b => b.addEventListener("click", openIndex));
+
+  const menu = $("#menu"), menuBtn = $("#menu-open");
+  function setMenu(open) {
+    if (menu.hidden === !open) return;
+    menu.hidden = !open; menuBtn.setAttribute("aria-expanded", open); lockScroll(open);
+    if (open) $("#menu-close").focus();
+  }
+  menuBtn.addEventListener("click", () => setMenu(true));
+  $("#menu-close").addEventListener("click", () => { setMenu(false); menuBtn.focus(); });
+  menu.querySelectorAll("a").forEach(a => a.addEventListener("click", () => setMenu(false)));
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !menu.hidden) { setMenu(false); menuBtn.focus(); } });
+
+  const copyBtn = $("#copy-mail"), mail = $("#mail");
+  copyBtn.addEventListener("click", () => {
+    const done = () => { copyBtn.textContent = "Copied"; setTimeout(() => (copyBtn.textContent = "Copy email"), 1800); };
+    const fallback = () => { const r = document.createRange(); r.selectNodeContents(mail); const s = getSelection(); s.removeAllRanges(); s.addRange(r); copyBtn.textContent = "Select and copy"; };
+    try { navigator.clipboard.writeText(mail.textContent.trim()).then(done, fallback); } catch (e) { fallback(); }
+  });
+
+
+  const header = $("#header");
+  const flight = $("#flight");
+
+  /* Sin animaciones: galería estática en lugar del vuelo */
+  if (reduceMotion) {
+    flight.hidden = true;
+    $("#index").hidden = false;
+    buildSheet($("#sheet-inline"));
+    header.classList.remove("is-over-flight");
+    return;
+  }
+
+  /* =====================================================================
+     4. EL VUELO
+     La cámara recorre un camino suave. El scroll solo decide en qué punto
+     del camino está; la cámara se mueve de verdad en 3D (CSS 3D).
+     ===================================================================== */
+  const stage = $("#stage"), world = $("#world"), dust = $("#dust"), dctx = dust.getContext("2d");
+  const intro = $("#intro"), hud = $("#hud"), vf = $("#vf"), af = $("#af");
+  const PAPER = 0.045;          // margen del papel (proporción del ancho)
+  const FOG0 = 2600, FOG1 = 4800;
+  const SPEED = 2.2;            // unidades de recorrido por píxel de scroll
+  const START = 2800;           // distancia inicial de la cámara a la primera escena
+
+  const items = [], groups = [], portals = [];
+  function addNode(cls, html) {
+    const d = document.createElement("div");
+    d.className = "w-item " + cls;
+    d.innerHTML = html;
+    world.appendChild(d);
+    return d;
+  }
+  function addPrint(p, gi, kind) {
+    const node = addNode("print", `<img alt="${p.alt}" decoding="async"><div class="print__label"><span>${p.title}</span><span>${p.place}, ${p.year}</span></div>`);
+    node.style.setProperty("--w", p.w); node.style.setProperty("--h", p.h);
+    node.addEventListener("click", () => openLightbox(p));
+    const it = { node, p, group: gi, kind, o: -1, img: node.querySelector("img"), loaded: false };
+    items.push(it);
+    return it;
+  }
+  SERIES.forEach((s, gi) => {
+    const title = { node: addNode("w-title", `${s.name}<small>${countLabel(s.photos.length)}, ${yearsOf(s)}</small>`), group: gi, kind: "title", o: -1 };
+    items.push(title);
+    const prints = s.photos.slice(0, -1).map(p => addPrint(p, gi, "print"));
+    const portal = addPrint(s.photos[s.photos.length - 1], gi, "portal");
+    groups.push({ s, title, prints, portal });
+    portals.push(portal);
+  });
+
+  // Capítulos
+  const chapterList = $("#chapters");
+  const chapterBtns = SERIES.map((s, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<button class="chapter link-line" type="button" aria-current="false">${s.name}<sup>${s.photos.length}</sup></button>`;
+    chapterList.appendChild(li);
+    const b = li.firstChild;
+    b.addEventListener("click", () => {
+      const s01 = clamp((Z0 - (groups[i].title.z + 1500)) / (Z0 - camEnd), 0, 1);
+      scrollTo({ top: trackTop + s01 * (trackH - vh), behavior: "smooth" });
+    });
+    return b;
+  });
+
+  const baseW = (p, portal) => {
+    const r = p.w / p.h;
+    if (portal) return r >= 1.5 ? 900 : r >= 1 ? 820 : 600;
+    return r >= 1.7 ? 680 : r >= 1.2 ? 620 : r >= 0.75 ? 480 : 430;
+  };
+
+  // Camino de la cámara: puntos de paso unidos con curvas suaves (pendiente cero en cada punto)
+  let wps = [];
+  function pathAt(z, key) {
+    if (z >= wps[0].z) return wps[0][key];
+    for (let i = 0; i < wps.length - 1; i++) {
+      const a = wps[i], b = wps[i + 1];
+      if (z <= a.z && z >= b.z) { const u = (a.z - z) / (a.z - b.z), e = (1 - Math.cos(Math.PI * u)) / 2; return a[key] + (b[key] - a[key]) * e; }
+    }
+    return wps[wps.length - 1][key];
+  }
+  const X = z => pathAt(z, "x"), Y = z => pathAt(z, "y");
+
+  let vw = 0, vh = 0, P = 1080, Z0 = 0, camEnd = 0, trackTop = 0, trackH = 0, dustPts = [];
+  function layout() {
+    vw = stage.clientWidth; vh = stage.clientHeight;
+    const portrait = vw < vh * 0.9;
+    P = 1.2 * Math.min(vw, vh);
+    stage.style.perspective = P + "px";
+    const S = portrait ? 0.76 : 1, LAT = portrait ? 0.6 : 1, VERT = portrait ? 1.6 : 1;
+    const R = rng(2026);
+    wps = [];
+    let z = 0;
+    groups.forEach((g, gi) => {
+      const dir = gi % 2 ? -1 : 1;
+      g.title.z = z; g.title.dx = 0; g.title.dy = -90 * VERT; g.title.ry = 0;
+      g.title.node.style.fontSize = (portrait ? 0.56 : 1) * 200 + "px";
+      wps.push({ z, x: dir * 170 * LAT, y: -10 * VERT });
+      let pz = z - 1250;
+      g.prints.forEach((it, k) => {
+        const side = (k % 2 ? -1 : 1) * dir;
+        it.w = baseW(it.p) * S * (0.92 + R() * 0.16);
+        it.z = pz;
+        it.dx = side * (it.w / 2 + (70 + R() * 150) * LAT);
+        it.dy = (R() * 2 - 1) * 150 * VERT;
+        it.ry = -side * (8 + R() * 10);
+        pz -= 860;
+      });
+      const po = g.portal;
+      po.w = baseW(po.p, true) * S; po.z = pz - 250; po.dx = 0; po.ry = 0;
+      // Tramo recto antes de cada foto-portal, para atravesarla de frente
+      const px = -dir * 110 * LAT, py = 24 * VERT;
+      wps.push({ z: po.z + 1100, x: px, y: py });
+      wps.push({ z: po.z, x: px, y: py });
+      z = po.z - 1150;
+    });
+    items.forEach(it => {
+      if (it.kind !== "title") { it.node.style.width = it.w + "px"; it.node.style.fontSize = it.w * 0.022 + "px"; }
+    });
+    // Centra la imagen (no el papel) de cada foto-portal en el camino, y calcula cuándo llena la pantalla
+    portals.forEach(po => {
+      const img = po.node.querySelector("img");
+      po.dy = po.node.offsetHeight / 2 - (img.offsetTop + img.offsetHeight / 2);
+      po.k = Math.min(img.offsetWidth * P / vw, img.offsetHeight * P / vh);
+    });
+    items.forEach(it => {
+      it.x = X(it.z) + it.dx; it.y = Y(it.z) + it.dy;
+      it.node.style.transform = `translate3d(${it.x}px, ${it.y}px, ${it.z}px) rotateY(${it.ry}deg) translate(-50%, -50%)`;
+    });
+    Z0 = START;
+    const last = portals[portals.length - 1];
+    camEnd = last.z + last.k / 2.6;
+    trackH = Math.round((Z0 - camEnd) / SPEED + vh);
+    flight.style.height = trackH + "px";
+    trackTop = flight.getBoundingClientRect().top + scrollY;
+
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    dust.width = Math.round(vw * dpr); dust.height = Math.round(vh * dpr);
+    dctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const D = rng(99), N = vw < 700 ? 260 : 420;
+    dustPts = [];
+    for (let i = 0; i < N; i++) {
+      const zz = camEnd - 800 + D() * (Z0 + 600 - camEnd + 800);
+      dustPts.push({ z: zz, x: X(zz) + (D() * 2 - 1) * 1800 * LAT, y: Y(zz) + (D() * 2 - 1) * 1000, r: 0.6 + D() * 1.8 });
+    }
+  }
+
+  // Estado del vuelo
+  let target = 0, cur = 0, lastT = 0, running = false;
+  let bgKey = "", ink = "", lastActive = -2, lastFocus = undefined;
+  const readout = $("#readout"), progress = $("#progress");
+
+  function setO(it, o) {
+    o = Math.round(o * 100) / 100;
+    if (o === it.o) return;
+    it.o = o;
+    it.node.style.opacity = o;
+    it.node.style.visibility = o > 0 ? "visible" : "hidden";
+  }
+  function showReadout(p) {
+    if (p === lastFocus) return;
+    lastFocus = p;
+    readout.classList.toggle("is-empty", !p);
+    if (!p) return;
+    $("#ro-n").textContent = `${pad2(p.n)} / ${pad2(ALL.length)}`;
+    $("#ro-title").textContent = p.title;
+    $("#ro-place").textContent = `${p.place}, ${p.year}`;
+    $("#ro-exif").innerHTML = p.exif.map(v => `<li>${v}</li>`).join("");
+  }
+
+  function render() {
+    const cz = Z0 + cur * (camEnd - Z0);
+    const cx = X(cz), cy = Y(cz);
+    const th = -Math.atan((X(cz + 2) - X(cz - 2)) / 4);
+    const sn = Math.sin(th), cs = Math.cos(th);
+    world.style.transform = `translateZ(${P}px) rotateY(${th}rad) translate3d(${-cx}px, ${-cy}px, ${-cz}px)`;
+
+    for (const it of items) {
+      const qx = it.x - cx, qy = it.y - cy, qz = it.z - cz;
+      it.d = qx * sn - qz * cs;
+      if (it.d > 1) { it.sx = vw / 2 + (qx * cs + qz * sn) * P / it.d; it.sy = vh / 2 + qy * P / it.d; }
+    }
+    // t[i]: cuánto hemos atravesado la foto-portal i (0 = aún no llena la pantalla, 1 = ya la cruzamos)
+    const t = portals.map(po => (po.d <= 0 ? 1 : clamp((po.k / po.d - 1) / 1.2, 0, 1)));
+    const m = groups.map((g, i) => (i ? t[i - 1] : 1) * (1 - t[i]));
+
+    for (const it of items) {
+      if (it.img && !it.loaded && it.d > -600 && it.d < 9000) { it.img.src = it.p.src; whenLoaded(it.img); it.loaded = true; }
+      let o = m[it.group];
+      if (o > 0.002 && it.d > 40) {
+        o *= 1 - smooth(FOG0, FOG1, it.d);
+        if (it.kind === "print") o *= smooth(110, 320, it.d);
+        else if (it.kind === "title") o *= smooth(260, 820, it.d);
+      } else o = 0;
+      setO(it, o);
+    }
+
+    // Color del espacio: cambia mientras la foto-portal tapa la pantalla
+    // Tras la última foto, el espacio toma el color de la página para enlazar con "About"
+    const sceneBg = i => (i < groups.length ? hex(groups[i].s.bg) : pageBg());
+    const sceneHz = i => (i < groups.length ? hex(groups[i].s.haze) : pageBg());
+    let bg = sceneBg(0), hz = sceneHz(0);
+    for (let i = 0; i < groups.length; i++) if (t[i] > 0) { bg = mixRGB(bg, sceneBg(i + 1), t[i]); hz = mixRGB(hz, sceneHz(i + 1), t[i]); }
+    const key = css(bg) + css(hz);
+    if (key !== bgKey) {
+      bgKey = key;
+      stage.style.setProperty("--scene-bg", css(bg));
+      stage.style.setProperty("--scene-haze", css(hz));
+      flight.style.setProperty("--scene-bg", css(bg));
+      const lum = (0.2126 * bg[0] + 0.7152 * bg[1] + 0.0722 * bg[2]) / 255;
+      const nextInk = lum > 0.55 ? "#1d1d1a" : "#f3f2ed";
+      if (nextInk !== ink) { ink = nextInk; document.documentElement.style.setProperty("--hud", ink); }
+    }
+
+    // Portada y visor
+    const io = 1 - clamp((Z0 - cz) / 520, 0, 1);
+    intro.style.opacity = io;
+    intro.style.transform = `translateY(${(io - 1) * 24}px)`;
+    intro.style.visibility = io > 0 ? "visible" : "hidden";
+    const end = t[groups.length - 1];
+    let dive = 0;   // 1 mientras una foto-portal llena la pantalla
+    portals.forEach((po, i) => { if (po.d > 0) dive = Math.max(dive, smooth(0.62, 0.95, po.k / po.d) * (1 - t[i])); });
+    hud.style.opacity = (1 - io) * (1 - end) * (1 - dive);
+    hud.style.visibility = (1 - io) * (1 - end) * (1 - dive) > 0.02 ? "visible" : "hidden";
+    vf.style.opacity = (1 - io) * (1 - end);
+    af.style.visibility = io < 0.5 ? "visible" : "hidden";
+
+    let active = -1, best = 0.5;
+    for (let i = 0; i < SERIES.length; i++) if (m[i] > best) { best = m[i]; active = i; }
+    if (active !== lastActive) { chapterBtns.forEach((b, i) => b.setAttribute("aria-current", i === active)); lastActive = active; }
+    progress.style.transform = `scaleX(${cur})`;
+
+    // Foto enfocada: la más cercana delante de la cámara y cerca del centro
+    let focus = null;
+    for (const it of items) {
+      if (it.kind === "title" || it.o < 0.6 || it.d < 200 || it.d > 2400) continue;
+      if (Math.abs(it.sx - vw / 2) > vw * 0.4 || Math.abs(it.sy - vh / 2) > vh * 0.4) continue;
+      if (!focus || it.d < focus.d) focus = it;
+    }
+    showReadout(io > 0.5 ? null : focus ? focus.p : null);
+    let locked = false;
+    if (focus) {
+      const hw = focus.w * P / focus.d / 2, hh = hw * focus.p.h / focus.p.w;
+      locked = Math.abs(focus.sx - vw / 2) < hw * 0.9 && Math.abs(focus.sy - vh / 2) < hh * 0.9;
+    }
+    af.classList.toggle("is-locked", locked);
+
+    // Partículas de polvo: dan la sensación de velocidad
+    dctx.clearRect(0, 0, vw, vh);
+    dctx.fillStyle = ink || "#f3f2ed";
+    for (const q of dustPts) {
+      const qx = q.x - cx, qy = q.y - cy, qz = q.z - cz;
+      const d = qx * sn - qz * cs;
+      if (d < 60 || d > FOG1) continue;
+      const s = P / d, x = vw / 2 + (qx * cs + qz * sn) * s, y = vh / 2 + qy * s;
+      if (x < -4 || x > vw + 4 || y < -4 || y > vh + 4) continue;
+      const r = Math.min(3.4, q.r * s * 0.9);
+      dctx.globalAlpha = 0.5 * (1 - smooth(FOG0, FOG1, d)) * smooth(60, 240, d);
+      dctx.fillRect(x - r / 2, y - r / 2, r, r);
+    }
+    dctx.globalAlpha = 1;
+  }
+
+  function readScroll() {
+    target = clamp((scrollY - trackTop) / Math.max(1, trackH - vh), 0, 1);
+    header.classList.toggle("is-over-flight", scrollY < trackTop + trackH - vh * 0.5);
+  }
+  function tick(now) {
+    const dt = Math.min(0.05, (now - lastT) / 1000 || 0.016);
+    lastT = now;
+    cur += (target - cur) * (1 - Math.exp(-dt * 6));
+    if (Math.abs(target - cur) < 0.00002) cur = target;
+    render();
+    if (cur !== target) requestAnimationFrame(tick);
+    else running = false;
+  }
+  function kick() { if (!running) { running = true; lastT = performance.now(); requestAnimationFrame(tick); } }
+  addEventListener("scroll", () => { readScroll(); kick(); }, { passive: true });
+
+  let lastW = 0, lastH = 0;
+  new ResizeObserver(() => {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (w === lastW && Math.abs(h - lastH) < 60) return;
+    const inFlight = scrollY < trackTop + trackH;
+    lastW = w; lastH = h;
+    layout();
+    if (inFlight && trackH) scrollTo({ top: trackTop + cur * (trackH - vh), behavior: "instant" });
+    readScroll(); render();
+  }).observe(stage);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { bgKey = ""; render(); });
+
+  lastW = stage.clientWidth; lastH = stage.clientHeight;
+  layout();
+  readScroll();
+  cur = target;
+  render();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { layout(); render(); });
+})();
+</script>
+</body>
+</html>
